@@ -1,18 +1,43 @@
 #include <Arduino.h>
+#include <WiFi.h>
+#include <ESPmDNS.h>
+#include <time.h>
+#include "secrets.h"
 
-// put function declarations here:
-int myFunction(int, int);
+const char* ntpServer = "pool.ntp.org";
+const char* tzParis   = "CET-1CEST,M3.5.0,M10.5.0/3"; // Central European Time (Paris, Madrid, Berlin, Rome, etc.)
 
 void setup() {
-  // put your setup code here, to run once:
-  int result = myFunction(2, 3);
+
+  Serial.begin(115200);
+
+  // Connect to a WiFi network
+  Serial.print("Connecting to ");
+  Serial.println(wifi_ssid);
+  WiFi.begin(wifi_ssid, wifi_password);
+  while (WiFi.status() != WL_CONNECTED) {
+    delay(500);
+    Serial.print(".");
+  }
+  Serial.println();
+  Serial.println("Wifi connected.");
+
+  // multicast DNS
+  if (MDNS.begin("esp32")) {
+    Serial.println("Adresse : http://esp32.local");
+  }
+
+  // Config NTP
+  configTzTime(tzParis, ntpServer);
+
 }
 
 void loop() {
-  // put your main code here, to run repeatedly:
-}
-
-// put function definitions here:
-int myFunction(int x, int y) {
-  return x + y;
+  struct tm timeinfo;
+  if (!getLocalTime(&timeinfo)) {
+    Serial.println("Failed to obtain time");
+    return;
+  }
+  Serial.println(&timeinfo, "%A, %B %d %Y %H:%M:%S");
+  delay(1000);
 }
