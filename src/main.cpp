@@ -11,10 +11,14 @@
 #define TFT_RST 26
 #define TFT_BL 25
 
-// Instance of the screen 
-DFRobot_ST7365P_320x480_HW_SPI screen(/*dc=*/TFT_DC, /*cs=*/TFT_CS, /*rst=*/TFT_RST, /*bl=*/TFT_BL);
-// Buffer size for LVGL (480 pixels * 20 lines * 16 bits per pixel)
-static uint8_t buf[480 * 20 * 2]; 
+const char* ntpServer = "pool.ntp.org";
+const char* tzParis   = "CET-1CEST,M3.5.0,M10.5.0/3"; // Central European Time (Paris, Madrid, Berlin, Rome, etc.)
+
+lv_obj_t* clockLabel;
+static int lastSecond = -1;
+
+DFRobot_ST7365P_320x480_HW_SPI screen(/*dc=*/TFT_DC, /*cs=*/TFT_CS, /*rst=*/TFT_RST, /*bl=*/TFT_BL); // Instance of the screen 
+static uint8_t buf[480 * 20 * 2]; // Buffer size for LVGL (480 pixels * 20 lines * 16 bits per pixel)
 
 uint32_t tick() {
   return millis(); 
@@ -33,8 +37,24 @@ void flush(lv_display_t* display, const lv_area_t* area, uint8_t* pixels) {
   lv_display_flush_ready(display);
 }
 
-const char* ntpServer = "pool.ntp.org";
-const char* tzParis   = "CET-1CEST,M3.5.0,M10.5.0/3"; // Central European Time (Paris, Madrid, Berlin, Rome, etc.)
+void updateTime(lv_timer_t* timer) {
+  struct tm timeinfo;
+  char buffer[9];
+
+  if (!getLocalTime(&timeinfo, 0)) {
+    return;
+  }
+
+  // Draw the time only if it changed
+  if (timeinfo.tm_sec == lastSecond) {
+    return;
+  } else {
+    lastSecond = timeinfo.tm_sec;
+  }
+
+  strftime(buffer, sizeof(buffer), "%H:%M:%S", &timeinfo);
+  lv_label_set_text(clockLabel, buffer);
+}
 
 void setup() {
   Serial.begin(115200);
@@ -48,17 +68,21 @@ void setup() {
   lv_display_set_buffers(display, buf, NULL, sizeof(buf), LV_DISPLAY_RENDER_MODE_PARTIAL); // Set the buffer for LVGL
   lv_display_set_flush_cb(display, flush);
 
-  // Draw a simple label on the screen
+  // Draw actual time on the screen
   lv_obj_t* scr = lv_screen_active(); // get the LVGL screen 
-  lv_obj_t* text = lv_label_create(scr); // Create a label on the LVGL screen
-  lv_label_set_text(text, "Hello world !"); 
-  lv_obj_center(text);
+  
+  lv_timer_create(updateTime, 250, NULL);
+  clockLabel = lv_label_create(scr); 
+  lv_label_set_text(clockLabel, "--:--:--");
+  lv_obj_set_style_text_font(clockLabel, &lv_font_montserrat_48, 0);
+  lv_obj_center(clockLabel);
 
-  // Connect to a WiFi networ
+  // Connect to a WiFi network
   Serial.print("Connecting to ");
   Serial.println(wifi_ssid);
   WiFi.begin(wifi_ssid, wifi_password);
   while (WiFi.status() != WL_CONNECTED) {
+    lv_timer_handler();
     delay(500);
     Serial.print(".");
   }
@@ -72,17 +96,9 @@ void setup() {
 
   // Config NTP
   configTzTime(tzParis, ntpServer);
-
 }
 
 void loop() {
-  // struct tm timeinfo;
-  // if (!getLocalTime(&timeinfo)) {
-  //   Serial.println("Failed to obtain time");
-  //   return;
-  // }
-  // Serial.println(&timeinfo, "%A, %B %d %Y %H:%M:%S");
-  
   lv_timer_handler();
   delay(5); 
 }
